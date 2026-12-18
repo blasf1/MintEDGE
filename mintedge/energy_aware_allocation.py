@@ -14,7 +14,6 @@ Flow = Tuple[str, str]  # (source BS name, service name)
 class Plan:
     """Tentative allocation for one interval: which requests go where, and the
     CPU share and link capacity they reserve."""
-    # gotts fix this
 
     def __init__(self):
         # placed[dst][service][src] = (req/s, time left for computing in s)

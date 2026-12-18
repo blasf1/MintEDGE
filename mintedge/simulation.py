@@ -101,6 +101,9 @@ class Simulation:
         ):
             env.run(until=until)
 
+        # save the rows that are left after the last full interval
+        orch._save_to_disk(final=True)
+
     def _set_seed(self, seed):
         """
         Set the random seed for the simulation.
@@ -458,9 +461,8 @@ class Simulation:
                 site2 = "BS" + str(df[df["location_id"] == row["dst_id"]].index[0])
             except IndexError:
                 continue
-            col = "r"
-            link_dict[(site1, site2)] = col
-            link_dict[(site2, site1)] = col
+            # one link per pair of base stations, whichever way it is listed
+            link_dict[tuple(sorted((site1, site2)))] = "r"
 
         for (site1, site2), _ in tqdm(
             link_dict.items(), leave=False, desc="Adding links"

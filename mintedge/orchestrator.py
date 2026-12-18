@@ -37,6 +37,7 @@ class Orchestrator:
         "latest_kpis",
         "em_servers",
         "em_links",
+        "written",
     ]
 
     def __init__(
@@ -64,6 +65,7 @@ class Orchestrator:
         # KPI related
         self.kpis = self._initialize_measurements()
         self.results_path = results_path
+        self.written = False  # the first save overwrites an old file
         self.latest_kpis = self._initialize_measurements()
 
         # Energy meters
@@ -302,12 +304,15 @@ class Orchestrator:
             ):
                 dst.server.turn_on()
 
-    def _save_to_disk(self):
-        # Save to disk and clean from memory
+    def _save_to_disk(self, final: bool = False):
+        # Save to disk and clean from memory. At the end of the run (final)
+        # the last rows are saved too, even if there are fewer than an interval
 
-        if len(self.kpis) >= settings.ORCHESTRATOR_INTERVAL:
+        if len(self.kpis) >= settings.ORCHESTRATOR_INTERVAL or (
+            final and not self.kpis.empty
+        ):
             # Save to file
-            if self.results_path.exists():
+            if self.written:
                 self.kpis.to_csv(
                     self.results_path,
                     index=False,
@@ -316,10 +321,9 @@ class Orchestrator:
                 )
             else:
                 self.kpis.to_csv(self.results_path, index=False)
+                self.written = True
             # Clean from memory
-            self.kpis = self.kpis.drop(
-                self.kpis.index[: settings.ORCHESTRATOR_INTERVAL]
-            )
+            self.kpis = self.kpis.iloc[0:0]
 
     def save_kpis(self, time: int):
         """Save KPIs of the current iteration in the measurements dataframe
@@ -345,10 +349,28 @@ class Orchestrator:
         new_data["dynamic_W_servers"] = round(self.em_servers.measurmnts[-1].dynamic, 3)
         new_data["idle_W_servers"] = round(self.em_servers.measurmnts[-1].idle, 3)
         new_data["W_links"] = round(self.em_links.measurmnts[-1].dynamic, 3)
+        # backhaul use: reserved bits/s over capacity, mean and highest link
+        util = [link.used_capacity / link.capacity for link in self.infr.links]
+        if util:
+            new_data["link_util_mean"] = round(stats.mean(util), 6)
+            new_data["link_util_max"] = round(max(util), 6)
 
         # Get KPIs from infrastructure
         with contextlib.suppress(IndexError):
             k, v = list(self.infr.kpis.items())[-1]
+            # mean and 95th percentile delay per service, over all base stations
+            for serv in self.infr.services:
+                delays = sorted(
+                    d
+                    for key, val in v.items()
+                    if key.startswith("delay_") and key.endswith(f"_{serv}")
+                    for d in val
+                )
+                if delays:
+                    new_data[f"mean_delay_{serv}"] = round(stats.mean(delays), 6)
+                    new_data[f"p95_delay_{serv}"] = delays[
+                        min(len(delays) - 1, int(0.95 * len(delays)))
+                    ]
             for k, v in v.items():
                 if isinstance(v, list):
                     try:
@@ -432,6 +454,9 @@ class Orchestrator:
             + [f"unsatisf_req_{serv}" for serv in services]
             + [f"max_delay_{src}_{serv}" for src in bss for serv in services]
             + [f"delay_{src}_{serv}" for src in bss for serv in services]
+            + ["link_util_mean", "link_util_max"]
+            + [f"mean_delay_{serv}" for serv in services]
+            + [f"p95_delay_{serv}" for serv in services]
             + [
                 f"server_util_{bs}"
                 for bs in bss

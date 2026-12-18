@@ -793,11 +793,11 @@ class Infrastructure:
                 self.kpis[self.env.now][f"unsatisf_req_{a}"] += req
             except KeyError:
                 self.kpis[self.env.now][f"unsatisf_req_{a}"] = req
-        try:
-            if delay > self.kpis[f"max_delay_{src.name}_{a}"]:
-                self.kpis[self.env.now][f"max_delay_{src.name}_{a}"] = delay
-        except KeyError:
-            self.kpis[self.env.now][f"max_delay_{src.name}_{a}"] = delay
+        # keep the largest delay of this second
+        key = f"max_delay_{src.name}_{a}"
+        self.kpis[self.env.now][key] = max(
+            delay, self.kpis[self.env.now].get(key, -math.inf)
+        )
 
         try:
             self.kpis[self.env.now][f"delay_{src.name}_{a}"] += [delay] * req

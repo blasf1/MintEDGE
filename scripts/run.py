@@ -6,7 +6,8 @@ Run from the root of the repo:
 
 Each NAME=value changes one setting for this run only. The result goes to
 results/{policy}_lam{lambda}_{changes}_s{seed}.csv (plus _t{time} if the time is
-not 1200 s). A run with the same name overwrites the old file.
+not 1200 s). --name replaces the {changes} part, for changes with long values.
+A run with the same name overwrites the old file.
 """
 import argparse
 import os
@@ -20,6 +21,7 @@ p = argparse.ArgumentParser()
 p.add_argument("overrides", nargs="*", help="NAME=value settings changes")
 p.add_argument("--seed", type=int, default=1)
 p.add_argument("--time", type=int, default=1200, help="simulated seconds")
+p.add_argument("--name", help="short label for the changes in the file name, e.g. enschede")
 a = p.parse_args()
 
 changes = []
@@ -36,7 +38,8 @@ for kv in a.overrides:
         # keep the file name short and safe
         changes.append(re.sub(r"[^A-Za-z0-9.]+", "", f"{k}-{v}")[:40])
 
-name = f"{settings.POLICY}_lam{settings.IMPORTANCE_LAMBDA:g}_{'_'.join(changes) or 'default'}_s{a.seed}"
+label = a.name or "_".join(changes) or "default"
+name = f"{settings.POLICY}_lam{settings.IMPORTANCE_LAMBDA:g}_{label}_s{a.seed}"
 if a.time != 1200:
     name += f"_t{a.time}"
 os.makedirs("results", exist_ok=True)
